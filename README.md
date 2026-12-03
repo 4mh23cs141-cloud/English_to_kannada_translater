@@ -1,4 +1,4 @@
-# Lingua Translator
+# nudi Translator
 
 A lightweight browser-based translator for English, Kannada, Hindi, Tamil, Telugu, Malayalam, Spanish, French, German, Japanese, Arabic, and Simplified Chinese. Translate text, listen to generated speech, and download the voice as an MP3.
 
