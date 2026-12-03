@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f5f2e9">
+    <title>nudi — words that travel</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  </head>
+  <body>
+    <div class="page-shell">
+      <header class="topbar">
+        <a class="brand" href="/" aria-label="nudi home">
+          <span class="brand-mark" aria-hidden="true">N</span>
+          <span>nudi<span class="brand-period">.</span></span>
+        </a>
+        <span class="top-note"><span class="online-dot"></span> A little bridge between languages</span>
+        <a class="github-link" href="#translator">Translator <span aria-hidden="true">↗</span></a>
+      </header>
+
+      <main>
+        <section class="intro">
+          <p class="eyebrow"><span class="eyebrow-line"></span> SAY IT ANOTHER WAY</p>
+          <h1>Words travel.<br><span>Meaning stays.</span></h1>
+          <p class="intro-copy">A calm space to translate a thought, hear it out loud, and take the voice with you.</p>
+          <div class="intro-stamp" aria-hidden="true">
+            <span>HELLO</span>
+            <span class="stamp-script">ನಮಸ್ಕಾರ</span>
+            <span>HOLA</span>
+          </div>
+        </section>
+
+        <section class="translator-card" id="translator" aria-label="Translator">
+          <div class="language-bar">
+            <label class="language-field">
+              <span class="field-label">FROM</span>
+              <select id="source-language" aria-label="Source language">
+                {% for code, language in languages.items() %}
+                  <option value="{{ code }}" {% if code == "en" %}selected{% endif %}>{{ language.name }}</option>
+                {% endfor %}
+              </select>
+            </label>
+            <button class="swap-button" id="swap-button" type="button" aria-label="Swap languages" title="Swap languages">
+              <span aria-hidden="true">⇄</span>
+            </button>
+            <label class="language-field target-field">
+              <span class="field-label">TO</span>
+              <select id="target-language" aria-label="Target language">
+                {% for code, language in languages.items() %}
+                  <option value="{{ code }}" {% if code == "kn" %}selected{% endif %}>{{ language.name }}</option>
+                {% endfor %}
+              </select>
+            </label>
+          </div>
+
+          <div class="writing-panels">
+            <div class="writing-panel source-panel">
+              <div class="panel-heading">
+                <span id="source-name">English</span>
+                <span class="panel-index">01 / YOUR WORDS</span>
+              </div>
+              <textarea id="source-text" maxlength="500" placeholder="Type something worth sharing…" aria-label="Text to translate"></textarea>
+              <div class="panel-footer">
+                <span id="char-count">0 / 500</span>
+                <button class="text-button" id="clear-button" type="button">Clear</button>
+              </div>
+            </div>
+            <div class="writing-panel result-panel">
+              <div class="panel-heading">
+                <span id="target-name">Kannada</span>
+                <span class="panel-index">02 / THE TRANSLATION</span>
+              </div>
+              <div class="translation-output" id="translation-output" aria-live="polite">Your translation will find its way here.</div>
+              <div class="panel-footer result-footer">
+                <span id="result-hint">Ready when you are</span>
+                <button class="text-button" id="copy-button" type="button" disabled>Copy text</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="action-row">
+            <span class="status-message" id="status-message" role="status">Your text stays yours. Translation needs an internet connection.</span>
+            <button class="translate-button" id="translate-button" type="button">
+              <span id="translate-button-label">Translate</span>
+              <span class="button-arrow" aria-hidden="true">↗</span>
+            </button>
+          </div>
+          <div class="voice-row">
+            <div class="voice-description">
+              <span class="sound-icon" aria-hidden="true">♫</span>
+              <span><strong>Hear the words.</strong><small>Generate a natural-sounding voice</small></span>
+            </div>
+            <div class="voice-actions">
+              <button class="voice-button" id="play-button" type="button" disabled><span aria-hidden="true">▶</span> Listen</button>
+              <button class="voice-button download-button" id="download-button" type="button" disabled><span aria-hidden="true">↓</span> Download MP3</button>
+            </div>
+          </div>
+          <audio id="audio-player" hidden></audio>
+        </section>
+
+        <footer class="page-footer">
+          <span>Made for curious minds.</span>
+          <span>Translation & voice require an internet connection.</span>
+        </footer>
+      </main>
+    </div>
+    <script id="nudi-language-data" type="application/json">{{ languages | tojson }}</script>
+    <script>
+      window.NUDI_LANGUAGES = JSON.parse(document.getElementById('nudi-language-data').textContent);
+    </script>
+    <script src="{{ url_for('static', filename='app.js') }}" defer></script>
+  </body>
+</html>

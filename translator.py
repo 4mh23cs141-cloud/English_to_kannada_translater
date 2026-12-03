@@ -1,136 +1,121 @@
-import tkinter as tk
-from tkinter import ttk, scrolledtext, messagebox
-import threading
-import requests
-import json
+from io import BytesIO
 
-class KannadaTranslatorApp:
-    def __init__(self, root):
-        self.root = root
-        self.root.title("English to Kannada Translator")
-        self.root.geometry("700x600")
-        
-        # Configure style
-        style = ttk.Style()
-        style.theme_use('clam')
-        
-        # Title
-        title_label = ttk.Label(root, text="English to Kannada Translator", 
-                               font=("Arial", 16, "bold"))
-        title_label.pack(pady=10)
-        
-        # Main frame
-        main_frame = ttk.Frame(root, padding="10")
-        main_frame.pack(fill=tk.BOTH, expand=True)
-        
-        # Input section
-        input_label = ttk.Label(main_frame, text="English Text:", font=("Arial", 10, "bold"))
-        input_label.pack(anchor=tk.W, pady=(0, 5))
-        
-        self.input_text = scrolledtext.ScrolledText(main_frame, height=8, width=80, 
-                                                     wrap=tk.WORD, font=("Arial", 10))
-        self.input_text.pack(fill=tk.BOTH, expand=True, pady=(0, 10))
-        self.input_text.bind('<KeyRelease>', self.on_text_change)
-        
-        # Button frame
-        button_frame = ttk.Frame(main_frame)
-        button_frame.pack(fill=tk.X, pady=10)
-        
-        self.translate_btn = ttk.Button(button_frame, text="Translate", 
-                                       command=self.translate_text)
-        self.translate_btn.pack(side=tk.LEFT, padx=5)
-        
-        clear_btn = ttk.Button(button_frame, text="Clear", command=self.clear_text)
-        clear_btn.pack(side=tk.LEFT, padx=5)
-        
-        copy_btn = ttk.Button(button_frame, text="Copy Translation", 
-                             command=self.copy_translation)
-        copy_btn.pack(side=tk.LEFT, padx=5)
-        
-        # Status label
-        self.status_label = ttk.Label(button_frame, text="", foreground="blue")
-        self.status_label.pack(side=tk.LEFT, padx=10)
-        
-        # Output section
-        output_label = ttk.Label(main_frame, text="Kannada Translation:", 
-                               font=("Arial", 10, "bold"))
-        output_label.pack(anchor=tk.W, pady=(10, 5))
-        
-        self.output_text = scrolledtext.ScrolledText(main_frame, height=8, width=80, 
-                                                      wrap=tk.WORD, font=("Arial", 10),
-                                                      state=tk.DISABLED)
-        self.output_text.pack(fill=tk.BOTH, expand=True)
-        
-    def translate_text(self):
-        text = self.input_text.get("1.0", tk.END).strip()
-        
-        if not text:
-            messagebox.showwarning("Warning", "Please enter some text to translate")
-            return
-        
-        self.status_label.config(text="Translating...", foreground="blue")
-        self.translate_btn.config(state=tk.DISABLED)
-        
-        # Run translation in a separate thread to prevent UI freezing
-        thread = threading.Thread(target=self._do_translation, args=(text,))
-        thread.daemon = True
-        thread.start()
-    
-    def _do_translation(self, text):
-        try:
-            # Using MyMemory Translation API (free, no authentication required)
-            url = "https://api.mymemory.translated.net/get"
-            params = {
-                'q': text,
-                'langpair': 'en|kn'
-            }
-            
-            response = requests.get(url, params=params, timeout=10)
-            response.raise_for_status()
-            
-            data = response.json()
-            
-            if data['responseStatus'] == 200:
-                translated_text = data['responseData']['translatedText']
-            else:
-                translated_text = "Translation failed. Please try again."
-            
-            # Update UI from main thread
-            self.output_text.config(state=tk.NORMAL)
-            self.output_text.delete("1.0", tk.END)
-            self.output_text.insert("1.0", translated_text)
-            self.output_text.config(state=tk.DISABLED)
-            
-            self.status_label.config(text="Translation completed!", foreground="green")
-        except Exception as e:
-            messagebox.showerror("Error", f"Translation failed: {str(e)}")
-            self.status_label.config(text="Translation failed", foreground="red")
-        finally:
-            self.translate_btn.config(state=tk.NORMAL)
-    
-    def on_text_change(self, event=None):
-        # Auto-translate as user types (optional, can be removed for performance)
-        text = self.input_text.get("1.0", tk.END).strip()
-        if len(text) > 0 and len(text) < 50:  # Auto-translate only for short text
-            self.translate_text()
-    
-    def clear_text(self):
-        self.input_text.delete("1.0", tk.END)
-        self.output_text.config(state=tk.NORMAL)
-        self.output_text.delete("1.0", tk.END)
-        self.output_text.config(state=tk.DISABLED)
-        self.status_label.config(text="")
-    
-    def copy_translation(self):
-        translation = self.output_text.get("1.0", tk.END).strip()
-        if translation:
-            self.root.clipboard_clear()
-            self.root.clipboard_append(translation)
-            messagebox.showinfo("Success", "Translation copied to clipboard!")
-        else:
-            messagebox.showwarning("Warning", "No translation to copy")
+import requests
+from flask import Flask, jsonify, render_template, request, send_file
+from gtts import gTTS
+from gtts.tts import gTTSError
+
+
+app = Flask(__name__)
+
+LANGUAGES = {
+    "en": {"name": "English", "speech": "en"},
+    "kn": {"name": "Kannada", "speech": "kn"},
+    "hi": {"name": "Hindi", "speech": "hi"},
+    "ta": {"name": "Tamil", "speech": "ta"},
+    "te": {"name": "Telugu", "speech": "te"},
+    "ml": {"name": "Malayalam", "speech": "ml"},
+    "es": {"name": "Spanish", "speech": "es"},
+    "fr": {"name": "French", "speech": "fr"},
+    "de": {"name": "German", "speech": "de"},
+    "ja": {"name": "Japanese", "speech": "ja"},
+    "ar": {"name": "Arabic", "speech": "ar"},
+    "zh-CN": {"name": "Chinese (Simplified)", "speech": "zh-CN"},
+}
+MAX_TEXT_LENGTH = 500
+TRANSLATION_URL = "https://translate.googleapis.com/translate_a/single"
+
+
+@app.get("/")
+def home():
+    return render_template("index.html", languages=LANGUAGES)
+
+
+@app.post("/api/translate")
+def translate():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify(error="Provide translation details as a JSON object."), 400
+    text = data.get("text", "").strip() if isinstance(data.get("text"), str) else ""
+    source = data.get("source")
+    target = data.get("target")
+
+    if not text:
+        return jsonify(error="Enter some text to translate."), 400
+    if len(text) > MAX_TEXT_LENGTH:
+        return jsonify(error=f"Text must be {MAX_TEXT_LENGTH} characters or fewer."), 400
+    if not isinstance(source, str) or not isinstance(target, str):
+        return jsonify(error="Choose a supported source and target language."), 400
+    if source not in LANGUAGES or target not in LANGUAGES:
+        return jsonify(error="Choose a supported source and target language."), 400
+    if source == target:
+        return jsonify(error="Choose two different languages."), 400
+
+    try:
+        response = requests.get(
+            TRANSLATION_URL,
+            params={
+                "client": "gtx",
+                "sl": source,
+                "tl": target,
+                "dt": "t",
+                "q": text,
+            },
+            timeout=15,
+        )
+        response.raise_for_status()
+        result = response.json()
+    except (requests.RequestException, ValueError):
+        app.logger.exception("Translation service request failed")
+        return jsonify(error="Translation service is unavailable. Please try again."), 502
+
+    translated_text = ""
+    if isinstance(result, list) and result and isinstance(result[0], list):
+        translated_text = "".join(
+            segment[0]
+            for segment in result[0]
+            if isinstance(segment, list) and segment and isinstance(segment[0], str)
+        ).strip()
+    if not isinstance(translated_text, str) or not translated_text.strip():
+        return jsonify(error="The translation service returned an invalid result."), 502
+    if target == "kn" and not any("\u0c80" <= character <= "\u0cff" for character in translated_text):
+        return jsonify(error="The result was not in Kannada script. Please try again."), 502
+
+    return jsonify(translation=translated_text)
+
+
+@app.post("/api/speech")
+def speech():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify(error="Provide voice details as a JSON object."), 400
+    text = data.get("text", "").strip() if isinstance(data.get("text"), str) else ""
+    language = data.get("language")
+
+    if not text:
+        return jsonify(error="Translate some text before creating audio."), 400
+    if len(text) > MAX_TEXT_LENGTH:
+        return jsonify(error=f"Text must be {MAX_TEXT_LENGTH} characters or fewer."), 400
+    if language not in LANGUAGES:
+        return jsonify(error="Choose a supported language for the voice."), 400
+
+    audio = BytesIO()
+    try:
+        gTTS(text=text, lang=LANGUAGES[language]["speech"]).write_to_fp(audio)
+    except (gTTSError, requests.RequestException, AssertionError, ValueError, RuntimeError, OSError):
+        app.logger.exception("Speech generation failed")
+        return jsonify(error="Voice generation failed. Check your connection and try again."), 502
+
+    audio.seek(0)
+    safe_language = language.lower().replace("-", "_")
+    return send_file(
+        audio,
+        mimetype="audio/mpeg",
+        as_attachment=False,
+        download_name=f"translation-{safe_language}.mp3",
+        max_age=0,
+    )
+
 
 if __name__ == "__main__":
-    root = tk.Tk()
-    app = KannadaTranslatorApp(root)
-    root.mainloop()
+    app.run(debug=False)
